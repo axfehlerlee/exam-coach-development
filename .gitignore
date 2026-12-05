@@ -6,3 +6,7 @@ tmp/
 dist/
 .wrangler/
 .DS_Store
+.ico-dev/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
