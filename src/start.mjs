@@ -1,0 +1,16 @@
+import {randomUUID,randomBytes} from 'node:crypto';
+import {mkdirSync} from 'node:fs';
+import {join} from 'node:path';
+import {ROLES} from './domain/coach.mjs';
+import {createWorkspace} from './application/workspace.mjs';
+import {openMemory} from './adapters/sqlite-memory.mjs';
+import {syntheticBank,syntheticReadModel,developmentAuth} from './adapters/synthetic.mjs';
+import {roleServer} from './adapters/http.mjs';
+const role=process.argv[2];if(process.env.ICO_MODE!=='synthetic' || !ROLES.includes(role))throw new Error('Explicit synthetic mode and role required; production disabled');
+const base=process.env.ICO_DEV_DB_DIR||'.ico-dev';mkdirSync(base,{recursive:true,mode:0o700});
+const memory=openMemory(join(base,role+'.sqlite'));const bank=syntheticBank();const token=randomBytes(32).toString('hex');
+const auth=developmentAuth([[token,{role,tenantId:'SYN-TENANT',subjectId:'SYN-'+role,sessionId:randomUUID(),cohortId:'SYN-COHORT'}]]);
+const workspace=createWorkspace({bank,memory,readModel:syntheticReadModel(bank),clock:{now:Date.now},ids:{next:randomUUID}},{shortMs:86400000,longMs:90*86400000});
+const server=roleServer({role,auth,workspace});const port={learner:4311,instructor:4312,operator:4313}[role];
+server.listen(port,'127.0.0.1',()=>console.log(`${role} development server: http://127.0.0.1:${port}\nTemporary local token: ${token}`));
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close(()=>{memory.close();process.exit(0)}));
