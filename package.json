@@ -8,6 +8,12 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs role-app/tests/*.test.mjs",
+    "db:hosted:generate": "drizzle-kit generate --config role-app/hosting/drizzle.config.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "drizzle-kit": "0.31.10",
+    "drizzle-orm": "0.45.2"
   }
 }
