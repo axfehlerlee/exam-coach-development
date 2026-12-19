@@ -1,5 +1,32 @@
 export const practiceClient = String.raw`
+function courseProgress(groups, attempts, code) {
+  const sets = new Set(groups.filter(g=>g.subject===code && g.count>0).map(g=>g.setNo));
+  const completed = new Set(attempts.filter(a=>a.subject===code && sets.has(a.setNo)).map(a=>a.setNo));
+  return {completed:completed.size, total:sets.size};
+}
 function setupPractice() {
+  const cards = document.querySelectorAll('[data-subject]');
+  let history=null, historyVersion=0;
+  function updateCards() {
+    for (const card of cards) {
+      const code=card.dataset.subject;
+      const {completed,total}=courseProgress(groups,history || [],code);
+      card.disabled=activeSubject.disabled || !total;
+      card.setAttribute('aria-pressed',String(total>0 && code===activeSubject.value));
+      const bar=byId('bar-'+code);
+      bar.hidden=!total || history===null;
+      byId('summary-'+code).textContent=bar.hidden ? '—' : completed+' / '+total+'세트 완료';
+      if(!bar.hidden) { bar.max=total; bar.value=completed; }
+    }
+  }
+  for(const card of cards) card.addEventListener('click',()=>{
+    if(activeSubject.value!==card.dataset.subject) {
+      activeSubject.value=card.dataset.subject;
+      selectSets();
+    }
+    activeSet.focus({preventScroll:true});
+    if(window.matchMedia('(max-width: 680px)').matches) byId('workspace').scrollIntoView({block:'start'});
+  });
   let groups=[];
   let attempt=null;
   let loadingSet=false;
@@ -10,10 +37,13 @@ function setupPractice() {
 
   async function refreshHistory() {
     const list=byId('attempt-history');
+    const version=++historyVersion;
     try {
       const result=await api('/api/practice/history');
+      if(version!==historyVersion) return;
+      history=result.attempts; updateCards();
       list.replaceChildren();
-      if(!result.attempts.length) list.append(el('li','아직 저장된 채점 기록이 없습니다.','empty'));
+      if(!result.attempts.length) list.append(el('li','채점을 마치면 여기서 다시 볼 수 있어요.','empty'));
       for(const item of result.attempts) {
         const li=el('li'); li.append(el('p',subjects[item.subject]+' · '+item.setNo+'세트 · '+item.score+' / '+item.total+' 정답'));
         const meta=el('div',null,'meta');
@@ -22,6 +52,9 @@ function setupPractice() {
           if(attempt && !attempt.grade && Object.keys(attempt.answers).length && !window.confirm('현재 진행 중인 문제를 닫을까요?')) return;
           try {
             const data=await api('/api/practice/history?id='+encodeURIComponent(item.id));
+            if(groups.some(g=>g.subject===data.subject && g.setNo===data.setNo)) {
+              activeSubject.value=data.subject; selectSets(); activeSet.value=String(data.setNo);
+            }
             attempt={...data,index:0,grading:false,chats:new Map(),chatIds:new Map(),pending:new Set()};
             byId('practice-area').hidden=false; status('grade-message','저장된 채점 결과입니다.');
             draw(true); byId('workspace').scrollIntoView({block:'start'});
@@ -33,7 +66,10 @@ function setupPractice() {
         },'text-button')); li.append(meta); list.append(li);
       }
       status('history-status','');
-    } catch(err) { status('history-status',err.message,true); }
+    } catch(err) {
+      if(version!==historyVersion) return;
+      history=null; updateCards(); list.replaceChildren(); status('history-status',err.message,true);
+    }
   }
   byId('refresh-history').addEventListener('click',refreshHistory);
   void refreshHistory();
@@ -42,7 +78,7 @@ function setupPractice() {
     const filtered=groups.filter((g)=>g.subject===activeSubject.value).sort((a,b)=>a.setNo-b.setNo);
     activeSet.replaceChildren();
     for(const group of filtered) { const option=el('option',group.setNo+'세트 · '+group.count+'문항'); option.value=String(group.setNo); activeSet.append(option); }
-    activeSet.disabled=!filtered.length; byId('open-set').disabled=!filtered.length;
+    activeSet.disabled=!filtered.length; byId('open-set').disabled=!filtered.length; updateCards();
   }
   async function catalog() {
     if(catalogLoading) return;
@@ -58,7 +94,7 @@ function setupPractice() {
       status('catalog-note',err.message+' ',true); byId('catalog-note').append(action('세트 다시 확인',catalog,'text-button'));
     } finally { catalogLoading=false; }
   }
-  function lockPicker(lock) { activeSubject.disabled=lock || !groups.length; activeSet.disabled=lock || !activeSet.options.length; byId('open-set').disabled=lock || !activeSet.options.length; }
+  function lockPicker(lock) { activeSubject.disabled=lock || !groups.length; activeSet.disabled=lock || !activeSet.options.length; byId('open-set').disabled=lock || !activeSet.options.length; updateCards(); }
   async function openSet(event) {
     event.preventDefault(); if(loadingSet || attempt?.grading) return;
     if(attempt && !attempt.grade && Object.keys(attempt.answers).length && !window.confirm('다른 문제를 열면 지금 선택한 답이 지워집니다. 계속할까요?')) return;

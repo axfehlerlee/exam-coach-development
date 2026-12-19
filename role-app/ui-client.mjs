@@ -3,7 +3,7 @@ export const dashboardClient = String.raw`
 const byId = (id) => document.getElementById(id);
 const role = document.body.dataset.role;
 const subjects = { BIZ:'보험업법', CONTRACT:'보험계약법', THEORY:'손해사정이론' };
-const dateFormatter = new Intl.DateTimeFormat('ko-KR', { dateStyle:'short', timeStyle:'short' });
+const dateFormatter = new Intl.DateTimeFormat('ko-KR', { dateStyle:'short', timeStyle:'short', timeZone:'Asia/Seoul' });
 let memoryVersion = 0;
 let memoryReady = false;
 let memoryBusy = false;
@@ -74,7 +74,16 @@ function showEntries(list, items, kind, emptyMessage) {
     meta.append(time,remove); row.append(meta); list.append(row);
   }
 }
+function countRecords(entries) {
+  const count = type => entries.filter(item=>item.text.startsWith('['+type+'] ')).length;
+  const lesson=count('수업 보강'), personal=count('개별 지도');
+  return {all:lesson+personal,class:lesson,personal};
+}
+function showMetrics(values) {
+  for(const [key,value] of Object.entries(values)) byId('metric-'+key).textContent=String(value);
+}
 function renderMemory() {
+  if(role==='instructor') showMetrics(countRecords(loadedMemory.long));
   for (const kind of ['short','long']) showEntries(byId(kind+'-list'), loadedMemory[kind], kind, '저장한 기억이 없습니다.');
   if (byId('staff-records')) {
     const choice = byId('record-filter').value;
@@ -147,7 +156,8 @@ async function loadOperations() {
   try {
     const catalog=await api('/api/catalog/summary'); const groups=catalog.groups;
     const sets=[...new Set(groups.map((group)=>group.setNo))].sort((a,b)=>a-b);
-    const table=el('table',null,'catalog'); const head=el('thead'); const header=el('tr');
+    showMetrics({subjects:new Set(groups.map(g=>g.subject)).size,sets:groups.length,items:catalog.total});
+    const table=el('table',null,'catalog table table-vcenter'); const head=el('thead'); const header=el('tr');
     const labels=['과목',...sets.map((n)=>n+'세트'),'합계'];
     for (const label of labels) { const th=el('th',label); th.scope='col'; header.append(th); }
     head.append(header); table.append(head); const body=el('tbody');
@@ -163,6 +173,9 @@ async function loadOperations() {
   finally { button.disabled=false; }
 }
 function startDashboard() {
+  byId('today').textContent=new Intl.DateTimeFormat('ko-KR',{
+    month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Seoul'
+  }).format(new Date());
   setupMemory();
   if (role==='learner') setupPractice(); else setupStaff();
   if (role==='admin') { byId('refresh-catalog').addEventListener('click',loadOperations); void loadOperations(); }
