@@ -29,17 +29,34 @@ const subjectOptions = '<option value="BIZ">보험업법</option><option value="
 function learnerWorkspace() {
   return `<section id="workspace" class="panel work" aria-labelledby="workspace-title">
     <div class="section-head"><div><h2 id="workspace-title">${icons.task}1차 문제 풀이</h2><p>채점 후 이코와 오답을 복습하세요.</p></div><span class="source-chip">자체 제작</span></div>
+    <div id="draft-list" hidden></div><p id="draft-error" class="note error" role="status"></p>
     <form id="practice-pick" class="pick-form"><label>과목<select id="subject" disabled>${subjectOptions}</select></label><label>세트<select id="set" disabled></select></label><button id="open-set" class="primary" disabled>문제 열기</button></form>
     <p id="catalog-note" class="note" role="status">등록된 세트를 확인하고 있습니다.</p>
     <div id="practice-area" hidden>
       <hr><div class="section-head compact"><h3 id="attempt-title"></h3><span id="progress" class="count"></span></div>
       <progress id="practice-progress" aria-label="현재 세트 응답 진행도" max="1" value="0"></progress><div id="question"></div><div id="move-question" class="actions"></div>
-      <p id="grade-message" class="inline-status" role="status" tabindex="-1"></p>
+      <p id="draft-status" role="status"></p><p id="grade-message" class="inline-status" role="status" tabindex="-1"></p>
     </div>
-    <div id="coach" class="coach" hidden><h3>이코와 복습하기</h3><p>현재 문항의 출제 답안과 선택지를 바탕으로 답해요. 지원하는 질문과 답변은 단기 기억에 저장됩니다.</p>
+    <button type="button" class="coach-toggle primary" id="coach-toggle" aria-controls="coach" aria-expanded="false">${icons.brain} 이코에게 묻기</button>
+    <aside id="coach" class="coach" hidden aria-labelledby="coach-title">
+    <div class="section-head"><h2 id="coach-title">${icons.brain} 이코와 복습</h2><button type="button" id="coach-close" class="secondary">닫기</button></div>
+    <h3 id="coach-context"></h3><p id="coach-guide"></p>
+    <p id="coach-mode"></p><div id="coach-body" hidden>
     <div id="coach-choices" class="actions"><button type="button" data-intent="basis">정답 근거 보기</button><button type="button" data-intent="compare">내 선택과 비교</button><button type="button" data-intent="recall">회상 질문 받기</button></div>
+    <label id="model-opt" hidden><input type="checkbox" id="use-model"> 전용 모델로 복습 방법 추천받기</label>
     <form id="coach-form" class="coach-form"><label>이 문항에 질문하기<input id="coach-question" maxlength="300" required autocomplete="off" placeholder="예: 내가 고른 보기는 왜 틀렸어?"></label><button type="submit">이코에게 묻기</button></form>
-    <div id="conversation" aria-live="polite" aria-relevant="additions text"></div><p id="coach-status" class="inline-status" role="status"></p></div>
+    <div id="conversation" aria-live="polite" aria-relevant="additions text"></div><p id="coach-status" class="inline-status" role="status"></p></div></aside>
+  </section>`;
+}
+
+function reviewWorkspace() {
+  return `<section id="review" class="panel" aria-labelledby="review-title">
+    <div class="section-head"><div><h2 id="review-title">${icons.task}오답노트</h2>
+    <p>반복해서 틀린 문항부터 다시 풀어 보세요. 재풀이 결과는 원래 점수와 따로 기록합니다.</p></div>
+    <span id="review-count" class="count">확인 중</span></div>
+    <div id="study-stats"></div><p id="review-hint" role="status"></p>
+    <ul id="review-list" class="memory-list"></ul>
+    <button id="more-errors" class="secondary" type="button" hidden>더 보기</button>
   </section>`;
 }
 
@@ -91,9 +108,10 @@ function overview(role) {
 
 function navigation(role,page) {
   const menu = [['main','layout-grid',page.title],['workspace',role==='admin'?'table':'pencil',page.workspace]];
+  if(role==='learner') menu.push(['review','task','오답노트']);
   if(role==='admin') menu.push(['record','task','운영 점검 기록']);
   menu.push(role==='learner'?['history','clock','풀이 기록']:['staff-history','clock','내 기록'],['memory','brain','이코의 기억']);
-  const compact = {main:'홈',workspace:role==='admin'?'문항 현황':role==='learner'?'문제 풀이':'수업 보강',record:'점검',memory:'기억'};
+  const compact = {review:'오답',main:'홈',workspace:role==='admin'?'문항 현황':role==='learner'?'문제 풀이':'수업 보강',record:'점검',memory:'기억'};
   return `<aside class="rail">
     <a class="brand" href="#main"><span class="brand-mark">${icons.layer}</span>이코<small>Exam Coach</small></a>
     <nav aria-label="대시보드 메뉴">${menu.map(([id,icon,text])=>`<a href="#${id}">${icons[icon]}<span class="wide">${text}</span><span class="narrow">${compact[id] || text}</span></a>`).join('')}</nav>
@@ -118,6 +136,7 @@ export function renderDashboard(role) {
       <noscript>문제 풀이와 기록을 사용하려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
       ${overview(role)}
       <div class="desk">${role === 'learner' ? learnerWorkspace()+history : staffWorkspace(role)}</div>
+      ${role==='learner'?reviewWorkspace():''}
       ${memoryWorkspace(page)}
     </main></div></body></html>`;
 }

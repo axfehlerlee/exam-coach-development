@@ -24,15 +24,16 @@ export function createAttemptService({ repository, practice, now = () => Date.no
     async get(owner, id) {
       const saved = await repository.find(owner, identifier(id), now());
       if (!saved) throw new PracticeInputError("먼저 채점한 문항을 선택해 주세요.");
-      return JSON.parse(saved.value);
+      return {...JSON.parse(saved.value),retries:JSON.parse(saved.retries || '{}')};
     },
-    async history(owner) {
+    async history(owner, summarize) {
       const rows = await repository.list(owner, now());
-      return rows.map(row => {
+      const attempts = rows.map(row => {
         const { setNo, subject, result } = JSON.parse(row.value);
         return { id: row.id, setNo, subject, score: result.score, total: result.total,
           createdAt: new Date(row.createdAt).toISOString() };
       });
+      return summarize ? {attempts,review:summarize(rows)} : attempts;
     },
     async remove(owner, id) { await repository.remove(owner, identifier(id)); },
   };

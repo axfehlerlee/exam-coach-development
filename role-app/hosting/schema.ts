@@ -27,6 +27,7 @@ export const sessions = sqliteTable("role_study_sessions", {
 }, row => [index("role_study_sessions_expiry").on(row.expiresAt)]);
 
 export const attempts = sqliteTable("role_attempts", {
+  retries: text("retries"),
   owner: text("owner").notNull(),
   id: text("id").notNull(),
   value: text("value").notNull(),
@@ -36,4 +37,22 @@ export const attempts = sqliteTable("role_attempts", {
   primaryKey({columns:[row.owner,row.id]}),
   index("role_attempts_owner").on(row.owner,row.createdAt),
   index("role_attempts_expiry").on(row.expiresAt),
+]);
+
+export const packs = sqliteTable("role_question_sets", {
+  version: text("version").notNull(),
+  subject: text("subject").notNull(),
+  setNo: integer("set_no").notNull(),
+  items: text("items").notNull(),
+}, row => [primaryKey({columns:[row.version,row.subject,row.setNo]})]);
+
+export const drafts = sqliteTable("role_practice_drafts", {
+  owner: text("owner").notNull(),
+  id: text("id").notNull(),
+  value: text("value").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+}, row => [
+  primaryKey({columns:[row.owner,row.id]}),
+  index("role_drafts_expiry").on(row.expiresAt),
 ]);

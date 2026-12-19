@@ -15,6 +15,13 @@
       "when": 1797589152357,
       "tag": "0001_learner_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797683413709,
+      "tag": "0002_learner_review",
+      "breakpoints": true
     }
   ]
 }

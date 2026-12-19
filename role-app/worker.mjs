@@ -5,12 +5,14 @@ import { createSessionRepository } from "./session-repository.mjs";
 import { createAttemptService } from "./attempts.mjs";
 import { createAttemptRepository } from "./attempts-d1.mjs";
 import { createPracticeCoach } from "./practice-coach.mjs";
-import { publicCatalog } from "./practice-catalog.mjs";
+import { createStudyService, studyReport } from "./study.mjs";
+import { createCoachModel } from "./coach-model.mjs";
+import { publicCatalog, loadCatalog } from "./practice-catalog.mjs";
 import { createPracticeService, PracticeInputError } from "./practice.mjs";
 import { renderDashboard, dashboardScript, dashboardStyles } from "./dashboard.mjs";
 
 const roles = ["learner", "instructor", "admin"];
-const practice = createPracticeService(publicCatalog);
+const basePractice = createPracticeService(publicCatalog);
 const baseHeaders = {
   "Cache-Control": "private, no-store, max-age=0",
   "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com",
@@ -92,6 +94,8 @@ export function createRoleWorker(role) {
   if (!roles.includes(role)) throw new TypeError("Unknown deployment role.");
   const cookieName = "__Host-eco_" + role;
   const practiceRoutes = {
+    "/api/practice/drafts": ["GET","POST","DELETE"],
+    "/api/practice/retry": ["POST"],
     "/api/practice/get": ["GET"],
     "/api/practice/grade": ["POST"],
     "/api/practice/chat": ["POST"],
@@ -127,7 +131,12 @@ export function createRoleWorker(role) {
     }
     let body;
     if (write) body = await readBody(request);
-    if (path === "/api/catalog/summary") return json(practice.summary());
+    const practice = env.DB && role==="learner" && (path==="/api/catalog/summary" ||
+      path==="/api/practice/get" || path==="/api/practice/grade" || path==="/api/practice/chat" ||
+      path==="/api/practice/retry" || (path==="/api/practice/drafts" && request.method==="POST") ||
+      (path==="/api/practice/history" && url.searchParams.has("id")))
+      ? createPracticeService(await loadCatalog(env.DB)) : basePractice;
+    if (path === "/api/catalog/summary") return json({...practice.summary(),modelConfigured:Boolean(createCoachModel(env))});
     if (path === "/api/practice/get") return json(practice.read(Number(url.searchParams.get("set")), url.searchParams.get("subject")));
     if (!env.DB) throw new HttpError(503, "저장소 연결을 확인하고 있습니다. 잠시 후 다시 시도해 주세요.");
     const sessions = createSessionRepository(env.DB);
@@ -144,12 +153,23 @@ export function createRoleWorker(role) {
 
     const memory = createMemoryService({ repository: createD1Repository(env.DB) });
     if (path.startsWith("/api/practice/")) {
-      const attempts = createAttemptService({ repository: createAttemptRepository(env.DB), practice });
+      const repository=createAttemptRepository(env.DB);
+      const attempts=createAttemptService({repository,practice});
+      const study=createStudyService({repository,practice,attempts});
+      if(path==="/api/practice/drafts") {
+        if(!write) return json({drafts:await study.drafts(owner)},200,headers);
+        if(request.method==="DELETE") {
+          if(typeof body.attemptId!=="string") throw new PracticeInputError("풀이를 선택해 주세요.");
+          await repository.dropDraft(owner,body.attemptId);
+        } else await study.save(owner,body);
+        return json({ok:true},200,headers);
+      }
+      if(path==="/api/practice/retry") return json(await study.retry(owner,body),200,headers);
       if (path === "/api/practice/grade") return json(await attempts.submit(owner, body), 200, headers);
       if (path === "/api/practice/history") {
         if (!write) {
           const id = url.searchParams.get("id");
-          if (!id) return json({ attempts: await attempts.history(owner) }, 200, headers);
+          if (!id) return json(await attempts.history(owner,studyReport), 200, headers);
           const saved = await attempts.get(owner, id);
           return json({ ...practice.read(saved.setNo, saved.subject), answers: saved.answers, grade: saved.result, attemptId: id }, 200, headers);
         }
@@ -158,8 +178,10 @@ export function createRoleWorker(role) {
       }
       if (path === "/api/practice/chat") {
         const saved = await attempts.get(owner, body.attemptId);
-        const coach = createPracticeCoach({ practice, memory });
-        const feedback = await coach.reply({ owner, session }, { ...body, setNo: saved.setNo, subject: saved.subject, answers: saved.answers });
+        const coach = createPracticeCoach({ practice, memory, model:createCoachModel(env) });
+        const retried=body.retry===true && typeof body.questionId==="string" && Object.hasOwn(saved.retries,body.questionId)
+          ? saved.retries[body.questionId] : null;
+        const feedback = await coach.reply({ owner, session }, { ...body, setNo: saved.setNo, subject: saved.subject, answers: retried ? {...saved.answers,[body.questionId]:retried.selected} : saved.answers });
         return json(feedback, 200, headers);
       }
     }

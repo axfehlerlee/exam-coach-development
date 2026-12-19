@@ -9,7 +9,7 @@ const origin = "https://eco.example";
 function fixture(t, role = "learner", bindings = {}) {
   const sql = new DatabaseSync(":memory:");
   t.after(() => sql.close());
-  for (const name of ["0000_role_workspace.sql","0001_learner_attempts.sql"]) {
+  for (const name of ["0000_role_workspace.sql","0001_learner_attempts.sql","0002_learner_review.sql"]) {
     sql.exec(readFileSync(new URL("../hosting/drizzle/"+name, import.meta.url), "utf8"));
   }
   const env = { DB: createSqliteD1(sql), ...bindings };
@@ -203,4 +203,84 @@ test("graded attempts persist across sessions and are scoped to owner; history s
   sql.exec("UPDATE role_attempts SET expires_at = 0");
   assert.deepEqual((await (await visit("/api/practice/history",{cookie:newCookie})).json()).attempts,[]);
   assert.equal(sql.prepare("SELECT count(*) AS n FROM role_attempts").get().n,0);
+});
+
+test('question DB is versioned and seeded once, with all 54 answer keys confined to grading',async t=>{
+  const {visit,sql}=fixture(t);
+  for(let i=0;i<2;i++){
+    const summary=await (await visit('/api/catalog/summary')).json();
+    assert.equal(summary.total,54);
+    assert.equal(summary.modelConfigured,false);
+    assert.equal(summary.groups.length,9);
+    for(const {setNo,subject} of summary.groups){
+      const pack=await (await visit('/api/practice/get?set='+setNo+'&subject='+subject)).json();
+      assert.equal(pack.questions.length,6);
+      assert.doesNotMatch(JSON.stringify(pack),/"(answer|acceptedAnswers|explanation|reference)":/);
+    }
+  }
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM role_question_sets').get().n,9);
+});
+
+test('draft isolation, restore, grade cleanup, late autosave and expiry',async t=>{
+  const {visit,open,sql}=fixture(t);
+  const cookie=await open(), bob=await open({who:'bob'});
+  const draft={attemptId:'draft-1',setNo:1,subject:'BIZ',index:2,answers:{'P1-BIZ-01':1}};
+  const path='/api/practice/drafts';
+  const write=(body)=>visit(path,{method:'POST',cookie,body});
+  assert.equal((await write({...draft,index:6})).status,400);
+  assert.equal((await write({...draft,answers:{bad:1}})).status,400);
+  assert.equal((await write(draft)).status,200);
+  assert.equal((await write({...draft,index:3})).status,200);
+  assert.deepEqual((await (await visit(path,{cookie:bob,who:'bob'})).json()).drafts,[]);
+  const next=await open();
+  const read=async()=> (await (await visit(path,{cookie:next})).json()).drafts;
+  const saved=await read();
+  assert.equal(saved.length,1);assert.equal(saved[0].index,3);assert.deepEqual(saved[0].answers,draft.answers);
+  const q=await (await visit('/api/practice/get?set=1&subject=BIZ')).json();
+  const answers=Object.fromEntries(q.questions.map(x=>[x.id,1]));
+  assert.equal((await visit('/api/practice/grade',{method:'POST',cookie:next,body:{...draft,answers}})).status,200);
+  assert.deepEqual(await read(),[]);
+  assert.equal((await write(draft)).status,400);
+  await write({...draft,attemptId:'draft-exp'});
+  assert.equal((await read()).length,1);
+  sql.exec('UPDATE role_practice_drafts SET expires_at=1');
+  assert.deepEqual(await read(),[]);
+  assert.equal((await visit(path,{method:'POST',cookie:next,body:draft,from:'https://other.example'})).status,403);
+});
+
+test('retry closes a wrong answer, uses the retry choice for coaching and preserves the original grade',async t=>{
+  const {visit,open}=fixture(t);const cookie=await open(),bob=await open({who:'bob'});
+  const q=await (await visit('/api/practice/get?set=1&subject=BIZ')).json();
+  const questionId=q.questions[0].id;
+  const answers=Object.fromEntries(q.questions.map(x=>[x.id,1]));
+  const post=(path,body,opts={})=>visit('/api/practice/'+path,{method:'POST',cookie,body,...opts});
+  const history=async()=> (await (await visit('/api/practice/history',{cookie})).json());
+  const submit=async id=>(await post('grade',{subject:'BIZ',setNo:1,attemptId:id,answers})).json();
+  await submit('first');const grade=await submit('second');
+  const getItem=async()=> (await history()).review.pending.find(q=>q.questionId===questionId);
+  assert.equal((await getItem()).errors,2);
+  const retry={questionId,attemptId:'second',selected:2};
+  assert.equal((await post('retry',retry,{who:'bob',cookie:bob})).status,400);
+  assert.equal((await post('retry',{...retry,selected:5})).status,400);
+  assert.equal((await (await post('retry',retry)).json()).correct,true);
+  assert.equal(await getItem(),undefined);
+  const feedback=await (await post('chat',{...retry,retry:true,requestId:'talk',intent:'compare'})).json();
+  assert.ok(feedback.text.includes(q.questions[0].choices[1]));
+  const h=await history();
+  assert.equal(h.attempts.length,2);
+  assert.equal(h.attempts[0].score,grade.score);
+  assert.equal(h.review.stats.BIZ.total,12);
+  assert.equal(h.review.cleared,1);
+  await visit('/api/practice/history',{method:'DELETE',cookie,body:{attemptId:'second'}});
+  assert.equal((await getItem()).errors,1);
+  await visit('/api/practice/history',{method:'DELETE',cookie,body:{attemptId:'first'}});
+  assert.deepEqual((await history()).review,{stats:{},cleared:0,pending:[]});
+});
+
+test('staff roles cannot use drafts or retry',async t=>{
+  for(const role of ['admin','instructor']){
+    const {visit,open}=fixture(t,role,{ROLE_ALLOWED_IDS:'alice'});
+    const cookie=await open();
+    for(const path of ['retry','drafts'])assert.equal((await visit('/api/practice/'+path,{method:'POST',cookie,body:{}})).status,404);
+  }
 });

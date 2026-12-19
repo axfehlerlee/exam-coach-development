@@ -1,0 +1,358 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "4269c111-aded-49a3-b031-545e5b6fb30a",
+  "prevId": "5e31c210-9dc5-4ea5-8a46-b159ecda39f5",
+  "tables": {
+    "role_attempts": {
+      "name": "role_attempts",
+      "columns": {
+        "retries": {
+          "name": "retries",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "role_attempts_owner": {
+          "name": "role_attempts_owner",
+          "columns": [
+            "owner",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "role_attempts_expiry": {
+          "name": "role_attempts_expiry",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "role_attempts_owner_id_pk": {
+          "columns": [
+            "owner",
+            "id"
+          ],
+          "name": "role_attempts_owner_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "role_practice_drafts": {
+      "name": "role_practice_drafts",
+      "columns": {
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "role_drafts_expiry": {
+          "name": "role_drafts_expiry",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "role_practice_drafts_owner_id_pk": {
+          "columns": [
+            "owner",
+            "id"
+          ],
+          "name": "role_practice_drafts_owner_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "role_memory": {
+      "name": "role_memory",
+      "columns": {
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "session_key": {
+          "name": "session_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "role_memory_scope_order": {
+          "name": "role_memory_scope_order",
+          "columns": [
+            "owner",
+            "kind",
+            "session_key",
+            "\"created_at\" DESC"
+          ],
+          "isUnique": false
+        },
+        "role_memory_expiry": {
+          "name": "role_memory_expiry",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false,
+          "where": "\"role_memory\".\"expires_at\" IS NOT NULL"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "role_memory_owner_kind_session_key_id_pk": {
+          "columns": [
+            "owner",
+            "kind",
+            "session_key",
+            "id"
+          ],
+          "name": "role_memory_owner_kind_session_key_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "owner_bounds": {
+          "name": "owner_bounds",
+          "value": "length(\"role_memory\".\"owner\") BETWEEN 1 AND 256"
+        },
+        "kind_values": {
+          "name": "kind_values",
+          "value": "\"role_memory\".\"kind\" IN ('short', 'long')"
+        },
+        "id_bounds": {
+          "name": "id_bounds",
+          "value": "length(\"role_memory\".\"id\") BETWEEN 1 AND 128"
+        },
+        "text_bounds": {
+          "name": "text_bounds",
+          "value": "length(\"role_memory\".\"text\") BETWEEN 1 AND 2000"
+        },
+        "valid_retention": {
+          "name": "valid_retention",
+          "value": "(\"role_memory\".\"kind\" = 'short' AND length(\"role_memory\".\"session_key\") BETWEEN 1 AND 256 AND \"role_memory\".\"expires_at\" IS NOT NULL AND \"role_memory\".\"expires_at\" > \"role_memory\".\"created_at\") OR (\"role_memory\".\"kind\" = 'long' AND \"role_memory\".\"session_key\" = '' AND \"role_memory\".\"expires_at\" IS NULL)"
+        }
+      }
+    },
+    "role_question_sets": {
+      "name": "role_question_sets",
+      "columns": {
+        "version": {
+          "name": "version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "set_no": {
+          "name": "set_no",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "items": {
+          "name": "items",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "role_question_sets_version_subject_set_no_pk": {
+          "columns": [
+            "version",
+            "subject",
+            "set_no"
+          ],
+          "name": "role_question_sets_version_subject_set_no_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "role_study_sessions": {
+      "name": "role_study_sessions",
+      "columns": {
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "role_study_sessions_expiry": {
+          "name": "role_study_sessions_expiry",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {
+      "role_memory_scope_order": {
+        "columns": {
+          "\"created_at\" DESC": {
+            "isExpression": true
+          }
+        }
+      }
+    }
+  }
+}

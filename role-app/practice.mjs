@@ -69,13 +69,14 @@ export function createPracticeService(catalog) {
       } else if (intent === "compare") {
         text = questionId + "에서 고른 보기는 " + chosen + "입니다. " +
           (result.correct ? "이 보기는 정답표에 포함돼 있어요." : "정답표의 보기는 " + answerChoices + "입니다.") +
-          "\n질문의 조건에서 두드러지는 단어를 찾아 ‘" + result.concept + "’과 연결해 보세요.";
+          "\n질문의 조건에서 두드러지는 단어를 찾아 ‘" + result.concept + "’ 개념과 연결해 보세요.";
       } else if (intent === "recall") {
         text = questionId + " 복습 · " + result.concept + "\n문항에 등록된 키워드 " +
           question.keywords.join(" · ") + "를 보고, 보기를 가린 채 「" + question.prompt + "」에 답해 보세요.";
       } else {
         throw new PracticeInputError("문항에서 사용할 피드백을 골라 주세요.");
       }
+      if(result.explanation && intent!=="recall") text+="\n"+result.explanation+" · "+result.reference;
       return { supported: true, text, source: catalog.source, searchTerms: [question.id, result.concept, ...question.keywords] };
     },
   };
